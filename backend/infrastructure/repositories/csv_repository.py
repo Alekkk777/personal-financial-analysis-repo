@@ -25,7 +25,8 @@ class SingleCSVRepository:
                 amount=float(row['amount']),
                 description=str(row['description']),
                 category=category_enum,
-                is_income=bool(row['is_income'])
+                is_income=bool(row['is_income']),
+                is_fixed=bool(row.get('is_fixed', False)) 
             )
             transactions.append(txn)
             
