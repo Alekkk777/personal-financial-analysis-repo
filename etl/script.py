@@ -9,7 +9,7 @@ from backend.domain.models import Category_of_outcome
 from backend.domain.models import Category_of_income 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-INPUT_DIR = BASE_DIR / "data" / "raw"       
+INPUT_DIR = BASE_DIR / "account"     
 OUTPUT_DIR = BASE_DIR / "data" / "processed"
 CSV_OUTPUT = OUTPUT_DIR / "conto_unico.csv"
 
@@ -78,8 +78,7 @@ class FinanceETL:
                                 "amount": amount,
                                 "description": description,
                                 "is_income": is_income,
-                                "category": self._assign_category(description, is_income),
-                                "is_fixed": False
+                                "category": self._assign_category(description, is_income)
                             })
                             
         return pd.DataFrame(transactions)
@@ -102,7 +101,7 @@ if __name__ == "__main__":
     all_dataframes = []
     
     print(f"\n🚀 Inizio scansione nella cartella: {INPUT_DIR.name}/")
-    pdf_files = list(INPUT_DIR.glob("*.pdf"))
+    pdf_files = list(INPUT_DIR.rglob("*.pdf"))
     
     if pdf_files:
         for pdf_file in pdf_files:

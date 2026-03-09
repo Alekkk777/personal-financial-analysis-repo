@@ -10,20 +10,34 @@ from utils import CSV_FILE, BUDGETS_FILE, load_financial_data
 
 def show_gestione_dati():
     st.title("🤖 Gestione Dati Database")
-    st.write("Modifica le categorie, correggi Entrate/Uscite e segna le tue **Spese Fisse**.")
+    st.write("Modifica le categorie e correggi Entrate/Uscite.")
 
     if CSV_FILE.exists():
         df_edit = pd.read_csv(CSV_FILE)
         df_edit['is_income'] = df_edit['is_income'].astype(bool)
-        df_edit['is_fixed'] = df_edit.get('is_fixed', False).astype(bool)
         
-        categorie_ammesse = ["Alimentari", "Shopping", "Svago", "Trasporti", "Salute", "Bollette/Utenze", "Spese Bancarie", "Stipendio", "Introito Familiare", "Altro Introito", "Non Categorizzato"]
-        colonne_da_bloccare = [col for col in df_edit.columns if col not in ['category', 'is_income', 'is_fixed']]
+        # Se nel file CSV c'è ancora la vecchia colonna is_fixed, la ignoriamo nella view
+        if 'is_fixed' in df_edit.columns:
+            df_edit = df_edit.drop(columns=['is_fixed'])
+            
+        categorie_ammesse = [
+            # Uscite
+            "Casa & Affitto", "Bollette & Utenze", "Telefonia & Internet", "Abbonamenti Digitali",
+            "Spesa / Supermercato", "Ristoranti & Bar", "Delivery & Asporto", 
+            "Auto & Moto", "Trasporti Pubblici", "Viaggi & Vacanze", 
+            "Shopping & Abbigliamento", "Salute & Benessere", "Cura Personale", 
+            "Sport & Palestra", "Svago & Tempo Libero", "Istruzione & Corsi", 
+            "Animali Domestici", "Regali & Donazioni", "Spese Bancarie & Tasse", 
+            "Investimenti & Risparmi", "Spese per Progetti", "Non Categorizzato",
+            # Entrate
+            "Stipendio", "Introito Familiare", "Rimborsi & Bonus", "Vendite Usato", 
+            "Introiti da Progetti", "Introito da Amici", "Altro Introito"
+        ]
+        colonne_da_bloccare = [col for col in df_edit.columns if col not in ['category', 'is_income']]
 
         edited_df = st.data_editor(df_edit, width="stretch", column_config={
             "category": st.column_config.SelectboxColumn("Categoria", options=categorie_ammesse, required=True),
-            "is_income": st.column_config.CheckboxColumn("È un'Entrata? 🟢", default=False),
-            "is_fixed": st.column_config.CheckboxColumn("Spesa Fissa? 🧊", default=False)
+            "is_income": st.column_config.CheckboxColumn("È un'Entrata? 🟢", default=False)
         }, disabled=colonne_da_bloccare, hide_index=True)
 
         if st.button("💾 Salva Correzioni nel Database"):
@@ -68,7 +82,8 @@ def show_overview(df, account_selezionato, end_dt):
         st.plotly_chart(fig_trend, width="stretch")
     with col_chart2:
         st.subheader("🔁 Ultime 5 Transazioni")
-        ultime_transazioni = df[['Data', 'Descrizione', 'Importo', 'Tipo', 'Spesa Fissa']].sort_values(by='Data', ascending=False).head(5)
+        # Rimosso 'Spesa Fissa' dalle colonne da mostrare
+        ultime_transazioni = df[['Data', 'Descrizione', 'Importo', 'Tipo']].sort_values(by='Data', ascending=False).head(5)
         ultime_transazioni['Data'] = ultime_transazioni['Data'].dt.strftime('%d/%m/%Y')
         st.dataframe(ultime_transazioni, hide_index=True, width="stretch")
 
@@ -90,6 +105,28 @@ def show_outcomes(df, account_selezionato):
     col2.metric("🔥 Categoria più dispendiosa", categoria_peggiore)
     col3.metric("🚨 Spesa Singola Max", f"€ {spesa_max:,.2f}")
     col4.metric("📉 Scontrino Medio", f"€ {media_spesa:,.2f}")
+
+    st.markdown("---")
+    
+    # ==========================================
+    # 📊 SPESA MEDIA MENSILE PER CATEGORIA (NUOVA)
+    # ==========================================
+    st.subheader("📊 Spesa Media Mensile per Categoria")
+    st.write("Quanto spendi in media ogni mese per ciascuna voce?")
+    
+    mesi_attivi = df_out['Mese-Anno'].nunique()
+    if mesi_attivi == 0: mesi_attivi = 1
+    
+    df_media_cat = df_out.groupby('Categoria')['Importo'].sum().reset_index()
+    df_media_cat['Spesa_Media_Mensile'] = df_media_cat['Importo'] / mesi_attivi
+    df_media_cat = df_media_cat.sort_values(by='Spesa_Media_Mensile', ascending=False)
+    
+    fig_media_cat = px.bar(
+        df_media_cat, x='Categoria', y='Spesa_Media_Mensile', 
+        text_auto='.2f', color='Spesa_Media_Mensile', color_continuous_scale='Reds'
+    )
+    fig_media_cat.update_layout(xaxis_title="", yaxis_title="Spesa Media (€/mese)")
+    st.plotly_chart(fig_media_cat, width="stretch")
 
     st.markdown("---")
     
@@ -167,25 +204,6 @@ def show_outcomes(df, account_selezionato):
     st.plotly_chart(fig_heat, width="stretch")
 
     st.markdown("---")
-
-    # ==========================================
-    # 🧊 SPESE FISSE VS VARIABILI
-    # ==========================================
-    st.subheader("🧊 Spese Fisse vs 🎢 Spese Variabili")
-    df_out['Natura'] = df_out['Spesa Fissa'].apply(lambda x: "Fissa/Necessaria" if x else "Variabile/Extra")
-    
-    tot_fisse = df_out[df_out['Spesa Fissa'] == True]['Importo'].sum()
-    tot_var = df_out[df_out['Spesa Fissa'] == False]['Importo'].sum()
-    
-    col_fisse, col_var, col_pie_natura = st.columns([1, 1, 2])
-    col_fisse.metric("🧊 Spese Fisse (Incomprimibili)", f"€ {tot_fisse:,.2f}")
-    col_var.metric("🎢 Spese Variabili (Gestibili)", f"€ {tot_var:,.2f}")
-    with col_pie_natura:
-        fig_natura = px.pie(df_out, names='Natura', values='Importo', hole=0.5, color='Natura', color_discrete_map={"Fissa/Necessaria": "#34495e", "Variabile/Extra": "#e67e22"})
-        fig_natura.update_layout(margin=dict(t=0, b=0, l=0, r=0), height=200)
-        st.plotly_chart(fig_natura, width="stretch")
-
-    st.markdown("---")
     
     # ==========================================
     # 🗺️ MAPPA DELLE SPESE E CATEGORIE
@@ -248,6 +266,7 @@ def show_outcomes(df, account_selezionato):
                 fig_compare = px.bar(trend_cat, x='Categoria', y='Importo', color='Periodo', barmode='group')
                 st.plotly_chart(fig_compare, width="stretch")
 
+
 def show_incomes(df, account_selezionato):
     st.title(f"💰 Analisi Entrate - {account_selezionato}")
     df_in = df[df['Tipo'] == 'Entrata'].copy()
@@ -274,6 +293,7 @@ def show_incomes(df, account_selezionato):
         df_in_display['Data'] = df_in_display['Data'].dt.strftime('%d/%m/%Y')
         st.dataframe(df_in_display, hide_index=True, width="stretch", height=400)
 
+
 def show_budget(df):
     st.title(f"🎯 Pianificazione & Budget")
     
@@ -282,10 +302,10 @@ def show_budget(df):
     if not BUDGETS_FILE.exists():
         default_settings = {
             "LiquiditaTotale": 3000.0,
-            "Alimentari": 300.0, 
-            "Svago": 150.0, 
-            "Shopping": 100.0, 
-            "Trasporti": 100.0
+            "Spesa / Supermercato": 300.0, 
+            "Svago & Tempo Libero": 150.0, 
+            "Shopping & Abbigliamento": 100.0, 
+            "Trasporti Pubblici": 100.0
         }
         with open(BUDGETS_FILE, "w") as f: json.dump(default_settings, f)
         
@@ -304,10 +324,8 @@ def show_budget(df):
     col_liq, col_calc = st.columns([1, 2])
     
     with col_liq:
-        # Recupera il valore salvato per mostrarlo come base
         val_liq_attuale = st.session_state.impostazioni.get("LiquiditaTotale", 3000.0)
         
-        # Mostra l'input all'utente
         nuova_liq = st.number_input(
             "💰 Inserisci la tua liquidità totale (€):", 
             min_value=0.0, 
@@ -315,20 +333,19 @@ def show_budget(df):
             step=100.0
         )
         
-        # Se l'utente cambia il numero, salva subito nel file JSON!
         st.session_state.impostazioni["LiquiditaTotale"] = nuova_liq
         with open(BUDGETS_FILE, "w") as f: json.dump(st.session_state.impostazioni, f)
         
         liquidita_attuale = nuova_liq
 
-    df_fisse = df[(df['Tipo'] == 'Uscita') & (df['Spesa Fissa'] == True)]
+    df_uscite = df[df['Tipo'] == 'Uscita']
     mesi_attivi = df['Mese-Anno'].nunique()
-    media_fisse = df_fisse['Importo'].sum() / mesi_attivi if mesi_attivi > 0 and not df_fisse.empty else 0
-    mesi_sopravvivenza = liquidita_attuale / media_fisse if media_fisse > 0 else 999
+    media_spese = df_uscite['Importo'].sum() / mesi_attivi if mesi_attivi > 0 and not df_uscite.empty else 0
+    mesi_sopravvivenza = liquidita_attuale / media_spese if media_spese > 0 else 999
 
     with col_calc:
-        st.info(f"📉 **Le tue Spese Fisse medie:** € {media_fisse:,.2f} al mese.")
-        if media_fisse == 0: st.warning("⚠️ Non hai ancora segnato nessuna spesa come 'Fissa' nel database!")
+        st.info(f"📉 **Le tue Spese Medie Totali:** € {media_spese:,.2f} al mese.")
+        if media_spese == 0: st.warning("⚠️ Nessuna spesa registrata nel periodo!")
         elif mesi_sopravvivenza > 6: st.success(f"🏝️ **Indice di Sopravvivenza:** {mesi_sopravvivenza:.1f} mesi. Ottimo!")
         elif mesi_sopravvivenza >= 3: st.warning(f"⚠️ **Indice di Sopravvivenza:** {mesi_sopravvivenza:.1f} mesi. Sei nella media.")
         else: st.error(f"🚨 **Indice di Sopravvivenza:** {mesi_sopravvivenza:.1f} mesi. Rischio alto!")
@@ -348,17 +365,19 @@ def show_budget(df):
     mese_selezionato = st.selectbox("🗓️ Seleziona il mese da analizzare:", mesi_disponibili)
     df_mese = df[(df['Tipo'] == 'Uscita') & (df['Mese-Anno'] == mese_selezionato)]
 
+    # Categorie di esempio per il budget basate sui nuovi Enum
+    categorie_budget = ["Spesa / Supermercato", "Svago & Tempo Libero", "Shopping & Abbigliamento", "Ristoranti & Bar"]
+
     c1, c2 = st.columns([1, 2])
     with c1:
-        for cat in ["Alimentari", "Svago", "Shopping", "Trasporti"]:
+        for cat in categorie_budget:
             val_attuale = st.session_state.impostazioni.get(cat, 150.0)
             st.session_state.impostazioni[cat] = st.number_input(f"Budget {cat} (€)", value=float(val_attuale), step=10.0, key=f"bdg_{cat}")
             
-        # Salva eventuali modifiche ai budget nel file
         with open(BUDGETS_FILE, "w") as f: json.dump(st.session_state.impostazioni, f)
 
     with c2:
-        for cat in ["Alimentari", "Svago", "Shopping", "Trasporti"]:
+        for cat in categorie_budget:
             budget = st.session_state.impostazioni[cat]
             speso = df_mese[df_mese['Categoria'] == cat]['Importo'].sum()
             percentuale = min(speso / budget, 1.0) * 100 if budget > 0 else 100
