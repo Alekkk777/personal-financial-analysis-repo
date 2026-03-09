@@ -1,0 +1,21 @@
+# Ambienti virtuali
+venv/
+env/
+.env
+
+# Dati personali e database
+data/raw/*.pdf
+data/processed/*.csv
+data/budgets.json
+
+# Cache di Python e Streamlit
+__pycache__/
+*.pyc
+.pytest_cache/
+.streamlit/
+
+# File di sistema operativo
+.DS_Store
+Thumbs.db
+
+config/category_rules.json
