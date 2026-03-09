@@ -1,22 +1,15 @@
-# Ambienti virtuali
-venv/
-env/
-.env
-
-# Dati personali e database
-data/raw/*.pdf
+# Ignora i dati grezzi e processati (PRIVACY!)
+account/**/*.pdf
+data/raw/**/*.pdf
 data/processed/*.csv
-data/budgets.json
-config/category_rules.json
-account/*
-# Cache di Python e Streamlit
+data/*.json
+
+# Ignora l'ambiente virtuale Python
+venv/
+.venv/
+env/
+
+# Ignora file di sistema e cache
 __pycache__/
 *.pyc
-.pytest_cache/
-.streamlit/
-
-# File di sistema operativo
 .DS_Store
-Thumbs.db
-
-
