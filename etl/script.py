@@ -9,7 +9,7 @@ from backend.domain.models import Category_of_outcome
 from backend.domain.models import Category_of_income 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-INPUT_DIR = BASE_DIR / "data" / "raw"        # <-- Cartella generica per i PDF
+INPUT_DIR = BASE_DIR / "data" / "raw"       
 OUTPUT_DIR = BASE_DIR / "data" / "processed"
 CSV_OUTPUT = OUTPUT_DIR / "conto_unico.csv"
 
